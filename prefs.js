@@ -2,9 +2,12 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+const DOMAIN = 'window-transparency';
 
 const KEYS = [
     'window-opacity',
@@ -18,6 +21,7 @@ const KEYS = [
 export default class WindowTransparencyPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
+        const _ = this._translator();
 
         window.set_default_size(620, 720);
         window.set_search_enabled(true);
@@ -25,42 +29,42 @@ export default class WindowTransparencyPreferences extends ExtensionPreferences 
         const page = new Adw.PreferencesPage();
         window.add(page);
 
-        const appearance = new Adw.PreferencesGroup({
-            title: 'Transparency',
-            description: 'How transparent windows become and how fast they change.',
+        const transparency = new Adw.PreferencesGroup({
+            title: _('Transparency'),
+            description: _('How transparent windows become and how fast they change.'),
         });
-        page.add(appearance);
+        page.add(transparency);
 
-        appearance.add(this._sliderRow(settings, {
+        transparency.add(this._sliderRow(settings, {
             key: 'window-opacity',
-            title: 'Opacity',
-            subtitle: 'How transparent a window becomes — 100% is fully opaque',
+            title: _('Opacity'),
+            subtitle: _('How transparent a window becomes — 100% is fully opaque'),
             lower: 5,
             upper: 100,
             step: 5,
             unit: '%',
         }));
 
-        appearance.add(this._switchRow(settings, {
+        transparency.add(this._switchRow(settings, {
             key: 'inactive-only',
-            title: 'Only inactive windows',
-            subtitle: 'On: the window you are using stays opaque. Off: every window becomes transparent.',
+            title: _('Only inactive windows'),
+            subtitle: _('On: the window you are using stays opaque. Off: every window becomes transparent.'),
         }));
 
-        appearance.add(this._sliderRow(settings, {
+        transparency.add(this._sliderRow(settings, {
             key: 'animation-speed',
-            title: 'Fade speed',
-            subtitle: 'How long the transition takes — 0 ms switches instantly',
+            title: _('Fade speed'),
+            subtitle: _('How long the transition takes — 0 ms switches instantly'),
             lower: 0,
             upper: 1000,
             step: 50,
             unit: ' ms',
         }));
 
-        appearance.add(this._sliderRow(settings, {
+        transparency.add(this._sliderRow(settings, {
             key: 'fade-delay',
-            title: 'Delay before applying',
-            subtitle: 'Wait this long after a focus change — 0 ms reacts immediately',
+            title: _('Delay before applying'),
+            subtitle: _('Wait this long after a focus change — 0 ms reacts immediately'),
             lower: 0,
             upper: 2000,
             step: 50,
@@ -68,28 +72,49 @@ export default class WindowTransparencyPreferences extends ExtensionPreferences 
         }));
 
         const exceptions = new Adw.PreferencesGroup({
-            title: 'Exceptions',
-            description: 'Windows that should always stay fully opaque.',
+            title: _('Exceptions'),
+            description: _('Windows that should always stay fully opaque.'),
         });
         page.add(exceptions);
 
         exceptions.add(this._switchRow(settings, {
             key: 'bypass-fullscreen',
-            title: 'Keep fullscreen windows opaque',
-            subtitle: 'Videos, presentations and games stay readable',
+            title: _('Keep fullscreen windows opaque'),
+            subtitle: _('Videos, presentations and games stay readable'),
         }));
 
-        exceptions.add(this._excludedRow(settings));
+        exceptions.add(this._excludedRow(settings, _));
 
-        const about = new Adw.PreferencesGroup({title: 'Maintenance'});
-        page.add(about);
-        about.add(this._resetRow(settings));
+        const maintenance = new Adw.PreferencesGroup({title: _('Maintenance')});
+        page.add(maintenance);
+        maintenance.add(this._resetRow(settings, _));
+    }
 
-        window._settings = settings;
-        window.connect('close-request', () => {
-            window._settings = null;
-            return false;
-        });
+    // Translations follow the session language (LC_MESSAGES). ExtensionPreferences
+    // binds the domain from metadata's gettext-domain; GLib.dgettext is the
+    // fallback for shells that only bind the locale dir.
+    _translator() {
+        return msgid => {
+            try {
+                if (typeof this.gettext === 'function') {
+                    const translated = this.gettext(msgid);
+                    if (translated && translated !== msgid)
+                        return translated;
+                }
+            } catch (_error) {
+                /* fall through */
+            }
+
+            try {
+                const translated = GLib.dgettext(DOMAIN, msgid);
+                if (translated)
+                    return translated;
+            } catch (_error) {
+                /* fall through */
+            }
+
+            return msgid;
+        };
     }
 
     _sliderRow(settings, {key, title, subtitle, lower, upper, step, unit}) {
@@ -131,7 +156,6 @@ export default class WindowTransparencyPreferences extends ExtensionPreferences 
             value.set_label(`${current}${unit}`);
         };
         settings.connect(`changed::${key}`, sync);
-        row._sync = sync;
 
         return row;
     }
@@ -142,9 +166,9 @@ export default class WindowTransparencyPreferences extends ExtensionPreferences 
         return row;
     }
 
-    _excludedRow(settings) {
+    _excludedRow(settings, _) {
         const row = new Adw.EntryRow({
-            title: 'Excluded apps',
+            title: _('Excluded apps'),
             show_apply_button: true,
         });
         row.set_text(settings.get_strv('excluded-apps').join(', '));
@@ -176,13 +200,13 @@ export default class WindowTransparencyPreferences extends ExtensionPreferences 
         return row;
     }
 
-    _resetRow(settings) {
+    _resetRow(settings, _) {
         const row = new Adw.ActionRow({
-            title: 'Reset all settings',
-            subtitle: 'Restore every option to its default value',
+            title: _('Reset all settings'),
+            subtitle: _('Restore every option to its default value'),
         });
 
-        const button = new Gtk.Button({label: 'Reset', valign: Gtk.Align.CENTER});
+        const button = new Gtk.Button({label: _('Reset'), valign: Gtk.Align.CENTER});
         button.add_css_class('destructive-action');
         button.connect('clicked', () => {
             for (const key of KEYS)

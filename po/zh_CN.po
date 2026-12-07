@@ -1,0 +1,73 @@
+# Chinese (Simplified) translation for Window Transparency.
+# Copyright (C) 2026 zerohzzzz
+# This file is distributed under the same license as the extension (GPL-2.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: window-transparency 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: 2026-12-07 14:00+0800\n"
+"Last-Translator: zerohzzzz\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Transparency"
+msgstr "透明度"
+
+msgid "How transparent windows become and how fast they change."
+msgstr "窗口有多透明，以及变化的速度。"
+
+msgid "Opacity"
+msgstr "不透明度"
+
+msgid "How transparent a window becomes — 100% is fully opaque"
+msgstr "窗口变到多透明，100% 为完全不透明"
+
+msgid "Only inactive windows"
+msgstr "只作用于不活跃窗口"
+
+msgid "On: the window you are using stays opaque. Off: every window becomes transparent."
+msgstr "开：正在使用的窗口保持不透明。关：所有窗口都透明。"
+
+msgid "Fade speed"
+msgstr "淡入速度"
+
+msgid "How long the transition takes — 0 ms switches instantly"
+msgstr "过渡时长，0 ms 为立即切换"
+
+msgid "Delay before applying"
+msgstr "延迟应用"
+
+msgid "Wait this long after a focus change — 0 ms reacts immediately"
+msgstr "焦点变化后等多久再生效，0 ms 为立即"
+
+msgid "Exceptions"
+msgstr "例外"
+
+msgid "Windows that should always stay fully opaque."
+msgstr "始终保持完全不透明的窗口。"
+
+msgid "Keep fullscreen windows opaque"
+msgstr "全屏窗口保持不透明"
+
+msgid "Videos, presentations and games stay readable"
+msgstr "看视频、演示、游戏时不受影响"
+
+msgid "Excluded apps"
+msgstr "排除的应用"
+
+msgid "Maintenance"
+msgstr "维护"
+
+msgid "Reset all settings"
+msgstr "恢复全部默认值"
+
+msgid "Restore every option to its default value"
+msgstr "把所有选项恢复成默认值"
+
+msgid "Reset"
+msgstr "重置"

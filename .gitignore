@@ -1,4 +1,5 @@
 *.zip
 *.mo
+locale/
 schemas/gschemas.compiled
 __pycache__/
