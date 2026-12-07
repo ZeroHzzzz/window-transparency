@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Window Transparency — GNOME Shell extension.
-// Based on transparent-inactive-windows by art.was.here (GPL-2.0-or-later implied
-// by the GNOME Shell extension convention; see README for attribution).
+// Window Transparency for GNOME Shell.
+// Copyright (C) 2026 ZeroHzzzz
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -10,89 +9,87 @@ import Meta from 'gi://Meta';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const FULL_OPACITY = 255;
+const OPAQUE = 255;
+const MIN_PERCENT = 5;
+const MAX_PERCENT = 100;
+const MAX_FADE_MS = 1000;
+const MAX_DELAY_MS = 2000;
 
-export default class WindowTransparency extends Extension {
+export default class WindowTransparencyExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._timeoutId = 0;
+        this._timerId = 0;
+        this._connections = [
+            [global.display, global.display.connect('notify::focus-window',
+                () => this._schedule(null))],
+            [global.display, global.display.connect('window-created',
+                () => this._schedule(0))],
+            [this._settings, this._settings.connect('changed',
+                () => this._schedule(0))],
+        ];
 
-        this._focusChangedId = global.display.connect('notify::focus-window',
-            () => this._schedule(null));
-        this._windowCreatedId = global.display.connect('window-created',
-            () => this._schedule(0));
-        this._settingsChangedId = this._settings.connect('changed',
-            () => this._schedule(0));
-
-        this._apply();
+        this._refresh();
     }
 
     disable() {
-        if (this._timeoutId) {
-            GLib.source_remove(this._timeoutId);
-            this._timeoutId = 0;
-        }
+        this._cancelTimer();
 
-        if (this._focusChangedId) {
-            global.display.disconnect(this._focusChangedId);
-            this._focusChangedId = 0;
-        }
-        if (this._windowCreatedId) {
-            global.display.disconnect(this._windowCreatedId);
-            this._windowCreatedId = 0;
-        }
-        if (this._settingsChangedId) {
-            this._settings.disconnect(this._settingsChangedId);
-            this._settingsChangedId = 0;
-        }
+        for (const [object, id] of this._connections)
+            object.disconnect(id);
+        this._connections = [];
 
-        for (const window of this._windows())
-            this._setOpacity(window, FULL_OPACITY);
+        for (const actor of this._transparentActors())
+            actor.set_opacity(OPAQUE);
 
         this._settings = null;
     }
 
-    _windows() {
-        const windows = [];
-        const manager = global.workspace_manager;
-        const count = manager.get_n_workspaces();
+    // Every top-level window the compositor owns, minus shells and docks.
+    // Going through the actor list keeps the actor we need to paint.
+    _transparentActors() {
+        const actors = [];
 
-        for (let i = 0; i < count; i++) {
-            const workspace = manager.get_workspace_by_index(i);
-            if (!workspace)
+        for (const actor of global.get_window_actors()) {
+            const window = actor.meta_window;
+            if (!window)
                 continue;
-            for (const window of global.display.get_tab_list(Meta.TabList.NORMAL_ALL, workspace))
-                windows.push(window);
+
+            const type = window.get_window_type();
+            if (type !== Meta.WindowType.NORMAL && type !== Meta.WindowType.MODAL_DIALOG)
+                continue;
+
+            actors.push(actor);
         }
 
-        return [...new Set(windows)];
+        return actors;
     }
 
     _schedule(delay) {
-        if (this._timeoutId) {
-            GLib.source_remove(this._timeoutId);
-            this._timeoutId = 0;
-        }
+        this._cancelTimer();
 
         const wait = delay ?? this._settings.get_int('fade-delay');
         if (wait <= 0) {
-            this._apply();
+            this._refresh();
             return;
         }
 
-        this._timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
-            this._timeoutId = 0;
-            this._apply();
+        this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.min(wait, MAX_DELAY_MS), () => {
+            this._timerId = 0;
+            this._refresh();
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    _isExcluded(window) {
-        const needleList = this._settings.get_strv('excluded-apps')
-            .map(item => item.trim().toLowerCase())
-            .filter(item => item.length > 0);
+    _cancelTimer() {
+        if (!this._timerId)
+            return;
 
-        if (needleList.length === 0)
+        GLib.source_remove(this._timerId);
+        this._timerId = 0;
+    }
+
+    _isExcluded(window, needles) {
+        if (needles.length === 0)
             return false;
 
         const haystack = [
@@ -101,50 +98,51 @@ export default class WindowTransparency extends Extension {
             window.get_title() ?? '',
         ].join(' ').toLowerCase();
 
-        return needleList.some(needle => haystack.includes(needle));
+        return needles.some(needle => haystack.includes(needle));
     }
 
-    _apply() {
+    _refresh() {
         if (!this._settings)
             return;
 
-        const focused = global.display.get_focus_window();
-        const percent = Math.max(5, Math.min(100, this._settings.get_int('window-opacity')));
-        const faded = Math.round(percent / 100 * FULL_OPACITY);
+        const percent = Math.min(MAX_PERCENT, Math.max(MIN_PERCENT,
+            this._settings.get_int('window-opacity')));
+        const faded = Math.round(percent * OPAQUE / 100);
         const inactiveOnly = this._settings.get_boolean('inactive-only');
-        const bypassFullscreen = this._settings.get_boolean('bypass-fullscreen');
+        const skipFullscreen = this._settings.get_boolean('bypass-fullscreen');
+        const excluded = this._settings.get_strv('excluded-apps')
+            .map(needle => needle.trim().toLowerCase())
+            .filter(needle => needle.length > 0);
+        const focused = global.display.get_focus_window();
 
-        for (const window of this._windows()) {
-            let opacity;
+        for (const actor of this._transparentActors()) {
+            const window = actor.meta_window;
+            let opacity = faded;
 
-            if (bypassFullscreen && window.is_fullscreen())
-                opacity = FULL_OPACITY;
-            else if (this._isExcluded(window))
-                opacity = FULL_OPACITY;
+            if (skipFullscreen && window.is_fullscreen())
+                opacity = OPAQUE;
+            else if (this._isExcluded(window, excluded))
+                opacity = OPAQUE;
             else if (inactiveOnly && window === focused)
-                opacity = FULL_OPACITY;
-            else
-                opacity = faded;
+                opacity = OPAQUE;
 
-            this._setOpacity(window, opacity);
+            this._paint(actor, opacity);
         }
     }
 
-    _setOpacity(window, target) {
-        const actor = window.get_compositor_private();
-        if (!actor)
-            return;
-
+    _paint(actor, target) {
         actor.remove_all_transitions();
 
-        const duration = Math.max(0, Math.min(1000, this._settings.get_int('animation-speed')));
+        const duration = Math.min(MAX_FADE_MS, Math.max(0,
+            this._settings.get_int('animation-speed')));
+
         if (duration === 0) {
             actor.set_opacity(target);
             return;
         }
 
-        // Clutter 18 (GNOME 49+) dropped Actor.ease(); PropertyTransition is the
-        // supported path. Fall back to an instant change if it ever throws.
+        // Clutter 18 (GNOME 49+) removed Actor.ease(); transitions are the
+        // supported way to animate a property now.
         try {
             const transition = new Clutter.PropertyTransition({
                 property_name: 'opacity',
@@ -154,7 +152,7 @@ export default class WindowTransparency extends Extension {
             transition.set_to(target);
             actor.add_transition('opacity', transition);
         } catch (error) {
-            console.warn(`window-transparency: transition failed, setting opacity directly: ${error}`);
+            console.warn(`window-transparency: transition failed, painting directly (${error})`);
             actor.set_opacity(target);
         }
     }

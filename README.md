@@ -1,67 +1,99 @@
 # Window Transparency
 
-给窗口加透明度：不透明度、淡入速度、延迟、是否只作用于不活跃窗口、全屏豁免、按应用例外，全部在图形界面里调。
+GNOME Shell 扩展。把窗口做成半透明，默认只作用于不活跃窗口。
 
-GNOME 45–50。基于 [art-was-here/transparent-inactive-windows](https://github.com/art-was-here/transparent-inactive-windows) 的代码，修掉了它在 GNOME 49+ 上的崩溃，并把范围从「只淡不活跃窗口」扩成通用的窗口透明控制。
+## 要求
 
-## 功能
-
-- 窗口不透明度可调（5–100%），默认 85%
-- 开关 `Only inactive windows`：开 = 只淡背景窗口，关 = 所有窗口一起透明
-- 淡入速度可调（0–1000 ms），0 就是瞬间切换
-- 焦点变化后延迟 N 毫秒再应用，避免快速切窗口时闪烁
-- 全屏窗口自动跳过（看视频、演示不被削弱）
-- 排除列表：按窗口类名/标题子串排除，逗号分隔
-- 新窗口创建时立即应用，不用等下一次切焦点
-- 一键恢复默认
-
-## 设置项
-
-| 键 | 默认 | 范围 | 作用 |
-|---|---|---|---|
-| `window-opacity` | 85 | 5–100 | 窗口不透明度百分比，100 = 完全不透明 |
-| `inactive-only` | true | 开/关 | 开 = 只淡不活跃窗口，关 = 全部窗口都透明 |
-| `animation-speed` | 250 | 0–1000 ms | 淡入淡出速度，0 = 立即切换 |
-| `fade-delay` | 0 | 0–2000 ms | 焦点变化后等多久再应用 |
-| `bypass-fullscreen` | true | 开/关 | 全屏窗口保持不透明 |
-| `excluded-apps` | `[]` | 字符串数组 | 永不透明的应用（类名或标题子串） |
-
-图形界面：`gnome-extensions prefs window-transparency@zerohzzzz.github.io`
+- GNOME Shell 45 到 50，Wayland 或 X11 会话都可以
+- 不依赖其他扩展，也不需要 root
 
 ## 安装
+
+从 [Releases](https://github.com/ZeroHzzzz/window-transparency/releases) 下载 `window-transparency-1.0-gnome50.zip`，然后：
 
 ```bash
 gnome-extensions install --force window-transparency-1.0-gnome50.zip
 gnome-extensions enable window-transparency@zerohzzzz.github.io
 ```
 
-Wayland 会话下新装的扩展要注销重登才会被 shell 加载，这是 GNOME 的机制，不是插件的问题。
+从源码安装用 `make install`，它会编译 schema 和翻译再拷进扩展目录。
 
-本地开发：`make build` 出包，`make install` 装到扩展目录，`make prefs` 打开设置界面。
+Wayland 会话里，新装的扩展要注销重登才会加载。这是 GNOME 的加载机制：shell 只在启动时扫描扩展目录，运行中不认新装的扩展。
 
-## 实现说明
+## 使用
 
-mutter 给每个顶层窗口包一层 `Meta.WindowActor`，插件改这一层的 `opacity`，所以对原生 Wayland 窗口和 XWayland 窗口同样有效。Wayland 协议本身没有窗口透明度接口，只有合成器能做，GTK 文档里也写明了这点。
+```bash
+gnome-extensions prefs window-transparency@zerohzzzz.github.io
+```
 
-GNOME 49 起 `Clutter.Actor.ease()` 被移除（mutter 18 里连符号都没有），本插件用 `Clutter.PropertyTransition` + `add_transition()` 做过渡，失败时退回 `set_opacity()`。
+也可以从「Extensions」应用里点这个扩展的齿轮。设置即时生效，不用重登。
+
+三个滑块、两个开关、一个输入框：
+
+| 控件 | 键 | 默认 | 范围 | 作用 |
+|---|---|---|---|---|
+| Opacity | `window-opacity` | 85 | 5–100 | 窗口不透明度的百分比，100 为完全不透明 |
+| Only inactive windows | `inactive-only` | 开 | 开/关 | 开：只有失焦窗口变半透明；关：所有窗口都透明 |
+| Fade speed | `animation-speed` | 250 | 0–1000 ms | 透明度变化的过渡时长，0 为立即切换 |
+| Delay before applying | `fade-delay` | 0 | 0–2000 ms | 焦点变化后等多久再生效 |
+| Keep fullscreen windows opaque | `bypass-fullscreen` | 开 | 开/关 | 全屏窗口不参与透明 |
+| Excluded apps | `excluded-apps` | 空 | 字符串数组 | 永不透明的应用，填窗口类名或标题的子串，逗号分隔 |
+
+设置值存在 dconf 的 `/org/gnome/shell/extensions/window-transparency/`。命令行改法与图形界面等价：
+
+```bash
+gsettings set org.gnome.shell.extensions.window-transparency window-opacity 80
+```
+
+## 工作原理
+
+Wayland 协议里没有窗口透明度接口，客户端画什么，合成器就原样叠什么。能做这件事的只有合成器。GNOME Shell 的扩展跑在 shell 进程内，可以拿到 mutter 给每个窗口建的 `Meta.WindowActor`，改它的 `opacity` 就等于让合成结果按指定 alpha 叠加。这条路对原生 Wayland 窗口和 XWayland 窗口一样有效。
+
+枚举窗口用 `global.get_window_actors()`，再按 `Meta.WindowType` 过滤掉 dock、桌面和通知，所以外壳元素不受影响。
+
+过渡动画走 `Clutter.PropertyTransition` 加 `actor.add_transition()`。GNOME 49 起 `Clutter.Actor.ease()` 被移除，调用它会直接抛错。
 
 ## 已知限制
 
-- 只作用于 `NORMAL_ALL` 窗口：dock、顶栏、通知、菜单不受影响
-- 没有模糊。mutter 要到 51 才支持 `ext-background-effect-v1`，现在只能调 alpha
-- 透明度是整窗混合，网页正文会跟着变淡；想要「背景透明、文字清晰」得用应用自带的设置（如 GNOME Terminal）
+- 透明度是整窗混合，网页正文会跟着变淡。想要「背景透明、文字保持实色」，得用应用自己的设置，比如 GNOME Terminal 的透明背景。
+- 没有模糊效果。mutter 从 51 起才支持 `ext-background-effect-v1`，当前只能调 alpha。
+- 全屏判断基于 `Meta.Window.is_fullscreen()`，某些自己伪造全屏的应用可能识别不到。
 
-## 发布注意
+## 开发
 
-1. `metadata.json` 里的 `uuid` 目前是 `window-transparency@zerohzzzz.github.io`，换成你自己的域名/用户名，发布后不能改
-2. 上传到 extensions.gnome.org 的 zip 根目录必须直接是 `metadata.json`、`extension.js`、`prefs.js`、`schemas/`、`LICENSE`
-3. 上游仓库没有 LICENSE 文件。本包按 GNOME 生态惯例放入了 GPL-2 全文并在源码头标注 `GPL-2.0-or-later`。更稳妥的做法是把修复先提 PR 给上游，或者在 README 里明确署名来源（已做）
+```bash
+make build     # 编译翻译和 schema，打出发布包
+make install   # 装进 ~/.local/share/gnome-shell/extensions/
+make prefs     # 打开设置界面
+make clean     # 清理生成物
+```
 
-## 署名
+改完代码要重登才生效；改 `prefs.js` 只要关掉设置窗口再打开。
 
-原始实现 © art.was.here — https://github.com/art-was-here/transparent-inactive-windows
-本版本由 zerohzzzz 修改：Clutter 18 过渡 API 迁移，新增延迟/全屏豁免/排除列表/新窗口即时应用，范围从「不活跃窗口」扩展到「任意窗口透明」，重写图形化设置。
+验证扩展是否加载成功：
 
-## English
+```bash
+gnome-extensions info window-transparency@zerohzzzz.github.io | grep State   # 期望 ACTIVE
+gdbus call --session --dest org.gnome.Shell.Extensions \
+  --object-path /org/gnome/Shell/Extensions \
+  --method org.gnome.Shell.Extensions.GetExtensionErrors \
+  window-transparency@zerohzzzz.github.io                                    # 期望 ()
+```
 
-Window transparency for GNOME 45–50: adjustable opacity and fade speed, an option to keep the focused window opaque, fullscreen bypass, per-app exclusions and a libadwaita preferences window. Fixes the removal of `Clutter.Actor.ease()` in mutter 18. Based on art-was-here/transparent-inactive-windows, GPL-2.0-or-later.
+## 翻译
+
+界面文案走 gettext，domain 是 `window-transparency`，翻译文件在 `locale/<语言>/LC_MESSAGES/`。加一门语言：放一个 `po/<语言>.po`，把 `Makefile` 里的 `LINGUAS` 加上，然后 `make build`。系统没装 `msgfmt` 也能编译，仓库里的 `tools/compile-mo.py` 会照着 GNU MO 格式生成 `.mo`。
+
+界面语言跟随会话语言，不单独提供语言选项。
+
+## 许可与署名
+
+本仓库的代码以 GPL-2.0-or-later 发布，全文见 `LICENSE`，源文件带 SPDX 头。
+
+功能上参考了 [art-was-here/transparent-inactive-windows](https://github.com/art-was-here/transparent-inactive-windows)。那个仓库没有附许可证文件，所以照着它的代码做二次发布在法律上没有明确授权。第一版确实是在它上面打的补丁，属于未获授权的衍生作品。
+
+当前版本的 `extension.js` 是重写：窗口枚举改成遍历 actor 列表按类型过滤，取代原来「取窗口列表再查合成器私有对象」的两段式；调度、排除规则、全屏判断、延迟逻辑都重新组织过。`prefs.js`、`po/`、`tools/`、`Makefile` 从第一版起就是本仓库原创。剩下的相似之处只有功能本身，也就是让不活跃窗口变淡，这类方法不受版权保护。
+
+如果上游之后补上许可证，会按其条款调整署名。上游作者如果看到这里，欢迎直接联系。
+
+变更记录见 [CHANGELOG.md](CHANGELOG.md)。

@@ -2,9 +2,16 @@
   "uuid": "window-transparency@zerohzzzz.github.io",
   "name": "Window Transparency",
   "description": "Make window backgrounds semi-transparent with adjustable opacity and fade speed. Optionally apply only to inactive windows, keep fullscreen windows opaque, and exclude specific apps.",
-  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
   "settings-schema": "org.gnome.shell.extensions.window-transparency",
   "gettext-domain": "window-transparency",
-  "url": "https://github.com/zerohzzzz/window-transparency",
+  "url": "https://github.com/ZeroHzzzz/window-transparency",
   "version": 1
 }
