@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.window-transparency"
+          path="/org/gnome/shell/extensions/window-transparency/">
+
+    <key name="window-opacity" type="i">
+      <default>85</default>
+      <range min="5" max="100"/>
+      <summary>Window transparency level</summary>
+      <description>How opaque a transparent window stays. 5 means nearly invisible, 100 means completely opaque.</description>
+    </key>
+
+    <key name="inactive-only" type="b">
+      <default>true</default>
+      <summary>Only make inactive windows transparent</summary>
+      <description>When enabled, the window you are using stays fully opaque. When disabled, every window becomes transparent.</description>
+    </key>
+
+    <key name="animation-speed" type="i">
+      <default>250</default>
+      <range min="0" max="1000"/>
+      <summary>Fade speed</summary>
+      <description>Duration of the transparency transition in milliseconds. 0 applies the change instantly.</description>
+    </key>
+
+    <key name="fade-delay" type="i">
+      <default>0</default>
+      <range min="0" max="2000"/>
+      <summary>Delay before the opacity changes</summary>
+      <description>Milliseconds to wait after a focus change before a window becomes transparent or opaque again.</description>
+    </key>
+
+    <key name="bypass-fullscreen" type="b">
+      <default>true</default>
+      <summary>Keep fullscreen windows opaque</summary>
+      <description>Fullscreen windows ignore the transparency settings.</description>
+    </key>
+
+    <key name="excluded-apps" type="as">
+      <default>[]</default>
+      <summary>Excluded applications</summary>
+      <description>Comma separated list of window class names, titles or substrings that always stay fully opaque.</description>
+    </key>
+
+  </schema>
+</schemalist>
